@@ -16,6 +16,7 @@ _PROCESS_ERROR_MESSAGE = "Algo deu errado por aqui. Tente novamente em instantes
 class InboundItem:
     message: Message
     text: str
+    image_data_uris: tuple[str, ...] = ()
 
 
 class ChatInbox:

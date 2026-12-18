@@ -25,6 +25,16 @@ def test_prompt_renders_memories_with_short_ids() -> None:
     assert "- [a1b2c3d4] Meu aluguel é R$ 2.000,00." in prompt
 
 
+def test_prompt_describes_purchases_registry_as_separate_from_pluggy() -> None:
+    user = User(telegram_user_id=123, first_name="Renato")
+
+    prompt = build_system_prompt(_settings(), user, [])
+
+    assert "Compras registradas são um registro separado" in prompt
+    assert "add_purchases" in prompt
+    assert "list_purchases/summarize_purchases" in prompt
+
+
 def test_prompt_without_memories_omits_memory_section() -> None:
     user = User(telegram_user_id=123, first_name="Renato")
 

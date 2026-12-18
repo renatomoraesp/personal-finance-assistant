@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     BigInteger,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -38,6 +39,7 @@ class User(Base):
 
     conversations: Mapped[list["Conversation"]] = relationship(back_populates="user")
     memories: Mapped[list["UserMemory"]] = relationship(back_populates="user")
+    purchases: Mapped[list["Purchase"]] = relationship(back_populates="user")
 
 
 class UserMemory(Base):
@@ -115,6 +117,51 @@ class Transaction(Base):
     )
 
     account: Mapped[Account] = relationship(back_populates="transactions")
+
+
+class Purchase(Base):
+    """A manually/agent-registered purchase (e.g. from a receipt photo).
+
+    Deliberately separate from Pluggy ``Transaction`` rows: a purchase may also
+    show up as a bank transaction, but it is a detailed registry entry, not
+    bank data, and is never merged into finance outflow logic.
+    """
+
+    __tablename__ = "purchases"
+    __table_args__ = (
+        Index("ix_purchases_user_id_date", "user_id", "purchase_date"),
+        Index("ix_purchases_user_id_category", "user_id", "category"),
+        CheckConstraint("price >= 0", name="price_nonnegative"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint(
+            "exchange_rate_to_usd IS NULL OR exchange_rate_to_usd > 0",
+            name="exchange_rate_positive",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UuidType, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(UuidType, ForeignKey("users.id"), nullable=False)
+    # Free text by design: products and categories are arbitrary / agent-inferred.
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str | None] = mapped_column(Text, default=None)
+    merchant: Mapped[str | None] = mapped_column(Text, default=None)
+    purchase_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # Total price paid for this entry (line total), in ``currency_code``.
+    price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False, default=Decimal("1"))
+    currency_code: Mapped[str] = mapped_column(String(3), nullable=False, default="BRL")
+    # USD value of 1 unit of ``currency_code`` at purchase time; blank when unknown.
+    exchange_rate_to_usd: Mapped[Decimal | None] = mapped_column(Numeric(18, 8), default=None)
+    payment_method: Mapped[str | None] = mapped_column(Text, default=None)
+    notes: Mapped[str | None] = mapped_column(Text, default=None)
+    source: Mapped[str | None] = mapped_column(Text, default=None)
+    receipt_ref: Mapped[str | None] = mapped_column(Text, default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now
+    )
+
+    user: Mapped[User] = relationship(back_populates="purchases")
 
 
 class Conversation(Base):

@@ -22,6 +22,7 @@ from finassist.repositories.users import UserRepository
 from finassist.services.agent.service import AgentService, ChatClient
 from finassist.services.agent.tools import ToolDispatcher
 from finassist.services.finance import FinanceService
+from finassist.services.purchases import PurchaseService
 from finassist.services.sync import BackgroundSyncScheduler, SyncService
 
 pytestmark = pytest.mark.integration
@@ -183,6 +184,7 @@ async def test_agent_answers_from_seeded_data(
             sync,
             scheduler,
             MemoryRepository(db_session),
+            PurchaseService(db_session),
             user,
         )
         agent = AgentService(db_session, settings, cast(ChatClient, chat), dispatcher)
@@ -239,6 +241,7 @@ async def test_agent_memory_round_trip(
             sync,
             scheduler,
             MemoryRepository(db_session),
+            PurchaseService(db_session),
             user,
         )
         first_agent = AgentService(

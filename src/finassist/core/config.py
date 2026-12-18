@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     openrouter_timeout_seconds: float = 90.0
     openrouter_max_retries: int = 2
     openrouter_transcription_model: str = "openai/whisper-1"
+    # Vision-capable model for receipt photos; empty uses ``openrouter_model``.
+    openrouter_vision_model: str = ""
+    # Bearer token for the purchases REST API; empty leaves that API open
+    # (single-user local deployment — set it if port 8000 is reachable by
+    # anything beyond your trusted network).
+    api_token: SecretStr = SecretStr("")
     sync_max_age_minutes: int = 10
     sync_initial_lookback_days: int = 90
     sync_overlap_days: int = 7

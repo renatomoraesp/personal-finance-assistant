@@ -27,7 +27,9 @@ Telegram ──▶ aiogram handlers (thin; voice notes are transcribed first)
              TurnProcessor ──▶ AgentService ── tool-calling loop ──▶ OpenRouter (Gemma 4 26B)
                   │                 │ tools: get_balances, list_transactions,
                   │                 │        summarize_spending, sync_now,
-                  │                 │        remember_fact, forget_fact
+                  │                 │        remember_fact, forget_fact,
+                  │                 │        add/list/update/delete_purchases,
+                  │                 │        summarize_purchases
                   ▼                 ▼
              rendering        FinanceService / SyncService
              (entities,            │                    │
@@ -50,8 +52,19 @@ Telegram ──▶ aiogram handlers (thin; voice notes are transcribed first)
   entities (no parse-mode errors) and chunked safely. Conversations expire into fresh sessions
   after inactivity (`/reset` forces it), recent tool results are replayed for grounded follow-ups,
   and the agent keeps long-term memories the user can ask it to forget.
-- **FastAPI** hosts health endpoints (`/healthz`, `/readyz`) and the app lifecycle; the bot runs
-  as a polling task inside the app lifespan (webhook mode is a planned follow-up).
+- **Purchases registry**: detailed purchases (receipt items, manual entries) live in a separate
+  `purchases` table, deliberately disjoint from Pluggy bank transactions — the same spend can
+  exist in both, but they are never merged or double-counted. Names and categories are free text
+  (the agent infers categories, including from receipt photos sent to the bot); entries carry
+  purchase date, total price, quantity, currency (BRL by default), an optional USD-per-unit
+  exchange rate at purchase time, merchant, payment method and notes. Totals are always per
+  currency and never summed across currencies; USD figures only cover entries with a stored
+  rate. Register and query via the bot (`add_purchases`, `list_purchases`,
+  `summarize_purchases`, …) or the REST API (`POST/GET/PATCH/DELETE /purchases`,
+  `GET /purchases/summary`; protect it with `API_TOKEN` when port 8000 is exposed beyond your LAN).
+- **FastAPI** hosts health endpoints (`/healthz`, `/readyz`), the purchases registry API, and
+  the app lifecycle; the bot runs as a polling task inside the app lifespan (webhook mode is a
+  planned follow-up).
 
 ## Stack
 
@@ -91,6 +104,8 @@ Everything is a `.env` variable (see `.env.example` for the full annotated list)
 | `PLUGGY_ITEM_IDS` | Comma-separated ids of your connected bank(s) |
 | `OPENROUTER_API_KEY` | From [openrouter.ai](https://openrouter.ai/keys) |
 | `OPENROUTER_MODEL` | Defaults to `google/gemma-4-26b-a4b-it` |
+| `OPENROUTER_VISION_MODEL` | Optional vision model for receipt photos; empty uses `OPENROUTER_MODEL` |
+| `API_TOKEN` | Optional bearer token for the `/purchases` REST API |
 
 ## Development
 

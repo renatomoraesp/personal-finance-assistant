@@ -68,6 +68,7 @@ async def db_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
     async with engine.begin() as conn:
         for table in [
             "messages",
+            "purchases",
             "transactions",
             "conversations",
             "accounts",

@@ -8,6 +8,7 @@ from finassist.repositories.users import UserRepository
 from finassist.services.agent.service import AgentService, ChatClient
 from finassist.services.agent.tools import ToolDispatcher
 from finassist.services.finance import FinanceService
+from finassist.services.purchases import PurchaseService
 from finassist.services.sync import BackgroundSyncScheduler, SyncService
 from finassist.telegram.inbox import InboundItem
 from finassist.telegram.rendering import send_markdown
@@ -38,6 +39,7 @@ class TurnProcessor:
         if from_user is None or bot is None:
             return
         text = "\n\n".join(item.text for item in batch)
+        image_data_uris = tuple(uri for item in batch for uri in item.image_data_uris)
 
         async with (
             ChatActionSender.typing(chat_id=message.chat.id, bot=bot),
@@ -51,9 +53,12 @@ class TurnProcessor:
                 sync,
                 self.sync_scheduler,
                 MemoryRepository(session),
+                PurchaseService(session),
                 user,
             )
             agent = AgentService(session, self.settings, self.openrouter_client, tools)
-            reply_text = await agent.answer(user, message.chat.id, text)
+            reply_text = await agent.answer(
+                user, message.chat.id, text, image_data_uris=image_data_uris
+            )
 
         await send_markdown(message, reply_text)

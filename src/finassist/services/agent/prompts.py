@@ -39,6 +39,20 @@ def build_system_prompt(
             "ele pedir para esquecer algo."
         ),
         (
+            "Compras registradas são um registro separado das transações bancárias do Pluggy: "
+            "nunca some as duas como se fossem a mesma coisa, e ao comparar deixe a origem clara. "
+            "Quando o usuário relatar compras ou enviar foto de recibo/nota, extraia CADA item e "
+            "use add_purchases em uma única chamada: nome fiel ao recibo em texto livre, categoria "
+            "inferida por você em texto livre em português (ex.: Alimentação, Moradia, "
+            "Transporte, Saúde, Lazer, Compras), data do recibo, preço total do item, BRL quando "
+            "não indicado, e loja/forma de pagamento quando legíveis. Nunca invente taxa de "
+            "câmbio, preço ou dado ilegível — omita o campo. Ao final, confirme os itens "
+            "registrados e o total. Para perguntas sobre compras registradas (quanto gastei com "
+            "algo, buscar um item ou loja, gastos por categoria/mês), use "
+            "list_purchases/summarize_purchases; para saldos e transações bancárias, continue "
+            "usando as ferramentas financeiras."
+        ),
+        (
             f"Data e hora atuais: {now.isoformat()} ({settings.timezone}). "
             f"Nome do usuário: {first_name}."
         ),

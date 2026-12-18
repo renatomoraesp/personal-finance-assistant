@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any, Protocol
 
@@ -24,6 +25,7 @@ class ChatClient(Protocol):
         *,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]],
+        model: str | None = None,
     ) -> Any: ...
 
 
@@ -73,10 +75,18 @@ class AgentService:
             }
         return None
 
-    async def _chat_with_empty_retry(self, messages: list[dict[str, Any]]) -> Any | None:
+    async def _chat_with_empty_retry(
+        self, messages: list[dict[str, Any]], *, use_vision_model: bool = False
+    ) -> Any | None:
+        model = (self.settings.openrouter_vision_model or None) if use_vision_model else None
         for attempt in range(2):
             try:
-                completion = await self.chat_client.chat(messages=messages, tools=TOOLS)
+                if model:
+                    completion = await self.chat_client.chat(
+                        messages=messages, tools=TOOLS, model=model
+                    )
+                else:
+                    completion = await self.chat_client.chat(messages=messages, tools=TOOLS)
             except EmptyCompletionError:
                 logger.warning("empty_completion_retry", attempt=attempt + 1)
                 continue
@@ -86,7 +96,14 @@ class AgentService:
             logger.warning("empty_completion_retry", attempt=attempt + 1)
         return None
 
-    async def answer(self, user: User, chat_id: int, text: str) -> str:
+    async def answer(
+        self,
+        user: User,
+        chat_id: int,
+        text: str,
+        *,
+        image_data_uris: Sequence[str] = (),
+    ) -> str:
         conversation = await self.conversations.get_active_or_create(
             user_id=user.id,
             telegram_chat_id=chat_id,
@@ -116,10 +133,24 @@ class AgentService:
         messages.extend(
             replayed for item in history if (replayed := self._history_message(item)) is not None
         )
+        if image_data_uris:
+            # Images ride only on this live turn; history persists the text alone,
+            # so follow-up turns never resend the photo. The just-added user
+            # message is the last user entry in ``messages``.
+            content: list[dict[str, Any]] = [{"type": "text", "text": text}]
+            content.extend(
+                {"type": "image_url", "image_url": {"url": uri}} for uri in image_data_uris
+            )
+            for message in reversed(messages):
+                if message["role"] == "user":
+                    message["content"] = content
+                    break
 
         final_text = ""
         for _round in range(self.settings.agent_max_tool_rounds + 1):
-            completion = await self._chat_with_empty_retry(messages)
+            completion = await self._chat_with_empty_retry(
+                messages, use_vision_model=bool(image_data_uris)
+            )
             if completion is None:
                 final_text = _EMPTY_REPLY
                 break

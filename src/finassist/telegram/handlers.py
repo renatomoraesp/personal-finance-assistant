@@ -1,3 +1,4 @@
+import base64
 import time
 from collections.abc import Awaitable, Callable
 
@@ -17,6 +18,12 @@ from finassist.telegram.inbox import ChatInbox, InboundItem
 
 router = Router()
 logger = structlog.get_logger(__name__)
+
+_MAX_PHOTO_BYTES = 10_000_000
+_DEFAULT_PHOTO_TEXT = (
+    "O usuário enviou uma foto, provavelmente de um recibo ou nota de compra. "
+    "Registre cada item comprado usando add_purchases e confirme o que registrou."
+)
 
 
 async def _with_session(
@@ -40,11 +47,14 @@ async def start_handler(
         await session.commit()
         return (
             "Olá! Eu posso consultar seus dados financeiros conectados via Pluggy. "
-            "Pode falar comigo por texto ou áudio.\n\n"
+            "Pode falar comigo por texto ou áudio, e posso registrar compras a partir da "
+            "foto de um recibo.\n\n"
             "Exemplos:\n"
             "• quanto gastei hoje?\n"
             "• quais foram meus maiores gastos do mês?\n"
-            "• como posso economizar mais?\n\n"
+            "• como posso economizar mais?\n"
+            "• envie a foto de um recibo e eu registro cada compra\n"
+            "• quanto gastei em alimentação nas compras registradas?\n\n"
             "Use /sync para atualizar os dados bancários e /reset para começar uma conversa nova."
         )
 
@@ -55,6 +65,8 @@ async def start_handler(
 async def help_handler(message: Message) -> None:
     await message.answer(
         "Me envie perguntas por texto ou áudio sobre seus saldos, transações e gastos. "
+        "Também posso registrar compras: envie a foto de um recibo (com legenda, se quiser) "
+        "ou conte o que comprou, e depois pergunte quanto gastou em compras registradas. "
         "Use /sync para atualizar os dados bancários agora e /reset para começar do zero."
     )
 
@@ -157,9 +169,40 @@ async def voice_handler(
     inbox.submit(InboundItem(message=message, text=transcript))
 
 
+@router.message(F.photo)
+async def photo_handler(message: Message, inbox: ChatInbox) -> None:
+    bot = message.bot
+    if bot is None or not message.photo:
+        return
+    try:
+        buffer = await bot.download(message.photo[-1])
+        if buffer is None:
+            raise RuntimeError("Telegram returned no photo data")
+        data = buffer.read()
+    except Exception:
+        logger.exception("photo_download_failed", chat_id=message.chat.id)
+        await message.answer("Não consegui baixar essa foto agora. Pode tentar de novo?")
+        return
+    if len(data) > _MAX_PHOTO_BYTES:
+        await message.answer(
+            "Essa foto é grande demais (máx. 10 MB). "
+            "Tente uma foto mais leve ou tirada mais de perto."
+        )
+        return
+    data_uri = f"data:image/jpeg;base64,{base64.b64encode(data).decode('ascii')}"
+    caption = message.caption.strip() if message.caption else ""
+    inbox.submit(
+        InboundItem(
+            message=message,
+            text=caption or _DEFAULT_PHOTO_TEXT,
+            image_data_uris=(data_uri,),
+        )
+    )
+
+
 @router.message()
 async def unsupported_message_handler(message: Message) -> None:
-    await message.answer("Por enquanto eu entendo mensagens de texto e áudio. 📝🎙️")
+    await message.answer("Por enquanto eu entendo mensagens de texto, áudio e fotos. 📝🎙️🖼️")
 
 
 @router.errors()

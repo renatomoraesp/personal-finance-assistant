@@ -139,6 +139,60 @@ async def test_agent_tool_loop_persists_history(monkeypatch: pytest.MonkeyPatch)
     ]
 
 
+class ImageChat:
+    def __init__(self) -> None:
+        self.user_content: object = None
+
+    async def chat(self, *, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> Any:
+        for message in reversed(messages):
+            if message["role"] == "user":
+                self.user_content = message["content"]
+                break
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(message=SimpleNamespace(content="Registrado.", tool_calls=None))
+            ]
+        )
+
+
+@pytest.mark.asyncio
+async def test_agent_sends_images_only_on_the_live_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    FakeConversationRepository.messages = []
+    monkeypatch.setattr(agent_module, "ConversationRepository", FakeConversationRepository)
+    monkeypatch.setattr(agent_module, "MemoryRepository", FakeMemoryRepository)
+    chat = ImageChat()
+    service = AgentService(
+        cast(Any, FakeSession()),
+        Settings(
+            telegram_bot_token="t",
+            pluggy_client_id="id",
+            pluggy_client_secret="s",
+            openrouter_api_key="k",
+        ),
+        cast(ChatClient, chat),
+        cast(ToolClient, FakeTools(calls=[])),
+    )
+    user = User(telegram_user_id=123, first_name="Renato")
+    user.id = uuid.uuid4()
+
+    reply = await service.answer(
+        user,
+        456,
+        "registre este recibo",
+        image_data_uris=("data:image/jpeg;base64,QUJD",),
+    )
+
+    assert reply == "Registrado."
+    assert chat.user_content == [
+        {"type": "text", "text": "registre este recibo"},
+        {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,QUJD"}},
+    ]
+    # Persisted history keeps the text alone, so images are never replayed.
+    assert FakeConversationRepository.messages[0] == ("user", "registre este recibo")
+
+
 class EmptyThenSuccessChat:
     def __init__(self, *, always_empty: bool = False) -> None:
         self.calls = 0

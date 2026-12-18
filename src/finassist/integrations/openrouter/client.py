@@ -43,17 +43,19 @@ class OpenRouterClient:
         *,
         messages: Sequence[dict[str, Any]],
         tools: Sequence[dict[str, Any]],
+        model: str | None = None,
     ) -> ChatCompletion:
+        effective_model = model or self.model
         extra_body = None
         if self.fallback_models:
             extra_body = {
-                "models": [self.model, *self.fallback_models],
+                "models": [effective_model, *self.fallback_models],
                 "provider": {"require_parameters": True},
             }
 
         # The agent layer builds plain dicts; cast once at the SDK boundary.
         completion = await self.client.chat.completions.create(
-            model=self.model,
+            model=effective_model,
             messages=cast(Sequence[ChatCompletionMessageParam], messages),
             tools=cast(Sequence[ChatCompletionToolParam], tools),
             temperature=self.temperature,
